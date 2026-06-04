@@ -1,0 +1,104 @@
+---
+- name: Launch the Debian 13 dev-environment container
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    dev_container: dev-env
+
+  tasks:
+    - name: Pull / refresh the debian:13 image
+      community.docker.docker_image:
+        name: debian:13
+        source: pull
+
+    - name: Run a clean debian:13 container
+      community.docker.docker_container:
+        name: "{{ dev_container }}"
+        image: debian:13
+        command: sleep infinity
+        state: started
+        recreate: true
+        published_ports:
+          - "2222:22"
+
+    - name: Add the container to the in-memory inventory
+      ansible.builtin.add_host:
+        name: "{{ dev_container }}"
+        ansible_connection: community.docker.docker
+        ansible_user: root
+
+- name: Configure the development environment inside the container
+  hosts: dev-env
+  gather_facts: true
+  vars:
+    dev_user: developer
+    dev_password: "Dev3lop3r!"
+    venv_path: /opt/devenv
+
+  tasks:
+    - name: Install development tools and libraries
+      ansible.builtin.apt:
+        name:
+          - build-essential
+          - python3
+          - python3-pip
+          - python3-venv
+          - pipx
+          - sshpass
+          - python3-flask
+          - black
+          - pipenv
+          - openssh-server
+          - sudo
+          - passwd
+        state: present
+        update_cache: true
+
+    - name: Create the project virtualenv at {{ venv_path }}
+      ansible.builtin.command:
+        cmd: "python3 -m venv {{ venv_path }}"
+        creates: "{{ venv_path }}/bin/activate"
+
+    - name: Install psycopg2-binary and flask into the virtualenv
+      ansible.builtin.pip:
+        name:
+          - psycopg2-binary
+          - flask
+        virtualenv: "{{ venv_path }}"
+
+    - name: Create the mock developer user
+      ansible.builtin.user:
+        name: "{{ dev_user }}"
+        password: "{{ dev_password | password_hash('sha512') }}"
+        groups: sudo
+        shell: /bin/bash
+        create_home: true
+
+    - name: Add developer to sudoers
+      ansible.builtin.lineinfile:
+        path: /etc/sudoers
+        line: "{{ dev_user }} ALL=(ALL) NOPASSWD: ALL"
+        validate: "visudo -cf %s"
+
+    - name: Authorise the developer's SSH public key
+      ansible.posix.authorized_key:
+        user: "{{ dev_user }}"
+        key: "{{ lookup('file', 'files/dev_id_rsa.pub') }}"
+        state: present
+
+    - name: Generate SSH host keys inside the container
+      ansible.builtin.command:
+        cmd: ssh-keygen -A
+        creates: /etc/ssh/ssh_host_rsa_key
+
+    - name: Ensure /run/sshd directory exists
+      ansible.builtin.file:
+        path: /run/sshd
+        state: directory
+        mode: "0755"
+
+    - name: Start the SSH daemon inside the container
+      ansible.builtin.shell: /usr/sbin/sshd
+      args:
+        creates: /var/run/sshd.pid

@@ -1,0 +1,4 @@
+id_rsa
+dev_id_rsa
+jenkins_home/
+*.log

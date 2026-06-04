@@ -1,0 +1,51 @@
+jenkins:
+  systemMessage: "Ansible CI — provisions a Debian 13 dev environment"
+  numExecutors: 0
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "admin"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  nodes:
+    - permanent:
+        name: "worker1"
+        labelString: "linux"
+        numExecutors: 2
+        remoteFS: "/home/jenkins"
+        launcher:
+          ssh:
+            host: "worker1"
+            port: 22
+            credentialsId: "ssh-workers"
+            launchTimeoutSeconds: 60
+            maxNumRetries: 3
+            retryWaitTime: 30
+            sshHostKeyVerificationStrategy:
+              nonVerifyingKeyVerificationStrategy: {}
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - basicSSHUserPrivateKey:
+              scope: GLOBAL
+              id: "ssh-workers"
+              username: "jenkins"
+              description: "SSH private key for worker1 access"
+              privateKeySource:
+                directEntry:
+                  privateKey: "${readFile:/run/secrets/id_rsa}"
+
+tool:
+  ansible:
+    installations:
+      - name: "ansible"
+        home: "/usr/bin"
+
+unclassified:
+  location:
+    url: "http://jenkins-master:8080/"

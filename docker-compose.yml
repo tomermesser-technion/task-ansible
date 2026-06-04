@@ -1,0 +1,35 @@
+services:
+  jenkins-master:
+    hostname: jenkins-master
+    build:
+      context: .
+      dockerfile: Dockerfile.main
+    ports:
+      - "8080:8080"
+    networks:
+      - jenkins
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./jenkins/casc:/var/jenkins_home/casc
+      - ./id_rsa:/run/secrets/id_rsa:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  worker1:
+    hostname: worker1
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    networks:
+      - jenkins
+    volumes:
+      - ./id_rsa:/run/secrets/id_rsa:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      SSH_USERNAME: jenkins
+      SSH_USERPASS: jenkins
+
+networks:
+  jenkins:
+
+volumes:
+  jenkins_home:

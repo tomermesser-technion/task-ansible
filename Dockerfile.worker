@@ -1,0 +1,29 @@
+FROM debian:13
+
+RUN apt-get update && apt-get install -y \
+    default-jdk openssh-server passwd sudo vim git curl \
+    ca-certificates gnupg \
+    ansible python3 python3-pip python3-docker docker.io \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN ansible-galaxy collection install community.docker ansible.posix \
+    -p /usr/share/ansible/collections
+
+ENV ANSIBLE_COLLECTIONS_PATH=/usr/share/ansible/collections
+
+RUN useradd -s /bin/bash -m jenkins && \
+    echo 'jenkins:jenkins' | chpasswd && \
+    usermod -aG sudo jenkins && \
+    echo 'jenkins ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers
+
+RUN groupadd -f docker && usermod -aG docker jenkins
+
+RUN ssh-keygen -A && \
+    mkdir -p /run/sshd && chmod 0755 /run/sshd
+
+RUN mkdir -p /home/jenkins/.ssh && chmod 700 /home/jenkins/.ssh
+COPY id_rsa.pub /home/jenkins/.ssh/authorized_keys
+RUN chmod 600 /home/jenkins/.ssh/authorized_keys && \
+    chown -R jenkins:jenkins /home/jenkins/.ssh
+
+CMD ["/usr/sbin/sshd", "-D"]
